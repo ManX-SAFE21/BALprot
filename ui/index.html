@@ -1566,8 +1566,18 @@ async function checkZmqStatus() {
     document.getElementById(id).style.display = 'none';
   });
   try {
-    const r = await fetch('/zmq-status.json');
+    const r = await fetch('/zmq-status.json', { cache: 'no-store' });
     const j = await r.json();
+    if (j.status !== 'ok') {
+      // zmq-status.json is written once, when the pusher starts. If mainnet
+      // blocks are arriving now, ZMQ works and the file is stale (e.g. written
+      // during a reboot before Bitcoin Core was up): show nothing.
+      try {
+        const b = await (await fetch('/api/blockheight?network=bitcoin', { cache: 'no-store' })).json();
+        const age = Math.floor(Date.now() / 1000) - Number(b.updated_at);
+        if (b.updated_at && age >= 0 && age <= 3600) return;
+      } catch (_) { /* cannot tell: fall through and show the banner */ }
+    }
     switch (j.status) {
       case 'ok':
         // Nothing to show: an install-time "ok" says nothing about whether

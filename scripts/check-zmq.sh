@@ -90,12 +90,24 @@ fi
 
 log "Probing ZMQ at ${BITCOIN_HOST}:${ZMQ_PORT}…"
 
+# After a reboot the pusher often starts before Bitcoin Core has opened its
+# ZMQ port: a single probe then reports a problem that is not there (and the
+# dashboard kept showing "restart required" until the next app restart).
+# So keep probing for a while before concluding anything.
 # nc -z = port scan only (no data), -w3 = 3 second timeout
-if nc -z -w3 "${BITCOIN_HOST}" "${ZMQ_PORT}" 2>/dev/null; then
-  log "ZMQ port ${ZMQ_PORT} is OPEN on ${BITCOIN_HOST} ✓"
-  write_status_json "ok"
-  exit 0
-fi
+ZMQ_WAIT="${BAL_ZMQ_WAIT_SECONDS:-600}"
+waited=0
+while :; do
+  if nc -z -w3 "${BITCOIN_HOST}" "${ZMQ_PORT}" 2>/dev/null; then
+    log "ZMQ port ${ZMQ_PORT} is OPEN on ${BITCOIN_HOST} ✓"
+    write_status_json "ok"
+    exit 0
+  fi
+  [[ "${waited}" -ge "${ZMQ_WAIT}" ]] && break
+  [[ "${waited}" -eq 0 ]] && log "Not open yet; Bitcoin Core may still be starting. Waiting up to ${ZMQ_WAIT}s…"
+  sleep 10
+  waited=$((waited + 10))
+done
 
 # Port is NOT open.
 log "ZMQ port ${ZMQ_PORT} is NOT open on ${BITCOIN_HOST}."
